@@ -98,7 +98,7 @@ export class PanClient {
       // Recusar cookies se banner aparecer
       try { await page.click('button:has-text("Recusar"), button:has-text("Rejeitar")', { timeout: 4000 }); } catch {}
 
-      await page.waitForSelector('input[name="login"], input[id="login"]', { timeout: 15000 });
+      await page.waitForSelector('input[name="login"], input[id="login"]', { timeout: 30000 });
 
       // CPF do lojista
       const cpfField = page.locator('input[name="login"], input[id="login"]').first();
@@ -145,7 +145,7 @@ export class PanClient {
       // Login direto nesta sessão
       await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded" });
       try { await page.click('button:has-text("Rejeitar cookies"), button:has-text("Rejeitar")', { timeout: 4000 }); } catch {}
-      await page.waitForSelector('input[name="login"], input[id="login"]', { timeout: 15000 });
+      await page.waitForSelector('input[name="login"], input[id="login"]', { timeout: 30000 });
       await page.fill('input[name="login"]', this.cfg.user);
       const passField = page.locator('input[name="password"]').first();
       await passField.click();
