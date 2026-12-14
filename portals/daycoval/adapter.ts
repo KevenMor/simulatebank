@@ -4,6 +4,9 @@ import { DaycovalClient, type DaycovalConfig, type DaycovalSimulateOutput } from
 
 type Digest = Omit<PortalResultado, "portal" | "duracaoMs">;
 
+/** Catálogo do portal: abaixo disso não há simulação — é recusa de política, não erro técnico. */
+const ANO_MODELO_MINIMO = 2020;
+
 export class DaycovalAdapter implements PortalAdapter {
   readonly id = "daycoval";
   private readonly client: DaycovalClient;
@@ -34,15 +37,22 @@ export class DaycovalAdapter implements PortalAdapter {
       };
     }
 
-    // Catálogo do Daycoval só tem veículos 2020+: não bloqueia, simula como 2020 e avisa.
-    const anoNum = parseInt(req.anoModelo);
-    const anoEfetivo = anoNum < 2020 ? "2020" : req.anoModelo;
+    const anoNum = parseInt(req.anoModelo, 10);
+    const anoFab = req.anoFabricacao ?? anoNum;
+    if (!Number.isFinite(anoNum) || anoNum < ANO_MODELO_MINIMO || anoFab < ANO_MODELO_MINIMO) {
+      const anoRef = Math.min(Number.isFinite(anoNum) ? anoNum : anoFab, anoFab);
+      return {
+        status: "recusado",
+        motivo: `Daycoval: veículo fora da política — catálogo só aceita ano modelo ≥ ${ANO_MODELO_MINIMO} (informado: ${anoRef}).`,
+        sugestoes: [`Use outro banco para veículos anteriores a ${ANO_MODELO_MINIMO}.`],
+      };
+    }
 
     // A entrada mínima vem do portal (20% do valor, por tabela); o client ajusta a entrada para
     // cima quando insuficiente — nunca recusa por isso.
     const out = await this.client.simulate({
       nascimento: req.nascimento,
-      anoModelo: anoEfetivo,
+      anoModelo: req.anoModelo,
       marcaTexto: r.marcaTexto,
       modeloTexto: r.modeloTexto,
       versaoTexto: r.versaoTexto,
@@ -50,11 +60,7 @@ export class DaycovalAdapter implements PortalAdapter {
       entrada: req.entrada,
       uf: req.uf,
     });
-
-    const warnings = anoNum < 2020
-      ? [`anoModelo ${req.anoModelo} não disponível no Daycoval — simulado como 2020.`, ...out.warnings]
-      : out.warnings;
-    return digest({ ...out, warnings }, req);
+    return digest({ ...out, warnings: out.warnings }, req);
   }
 }
 

@@ -20,6 +20,7 @@
     "mcp:daycoval": "tsx bank_stdio.ts daycoval",
     "mcp:creditas": "tsx bank_stdio.ts creditas",
     "mcp:bbc": "tsx bank_stdio.ts bbc",
+    "bv-auth": "tsx portals/bv/auth_server.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
