@@ -1,0 +1,6 @@
+.env
+.session-cookie
+credenciais.env
+node_modules
+*.log
+.cache

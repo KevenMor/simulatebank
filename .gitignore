@@ -1,0 +1,15 @@
+.env
+.session-cookie
+credenciais.env
+node_modules
+*.log
+.cache
+
+# Scratch/debug/smoke: contêm CPF real de teste ou sessões ao vivo — não vão pro deploy nem pro git.
+debug_*.ts
+smoke_*.ts
+smoke_results_*.md
+test_*.ts
+*_tmp.ts
+*_tmp.mts
+dev/
