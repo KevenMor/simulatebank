@@ -150,7 +150,7 @@ export const BANKS: Record<string, BankDef> = Object.fromEntries(
       title: "Banco PAN",
       port: 8796,
       make: () => new PanAdapter(panConfigFromEnv()),
-      notes: "O telefone é preenchido antes da placa.",
+      notes: "O telefone é preenchido antes da placa. Bloqueado por WAF (Akamai, 403) a partir do IP da VPS: roda só na máquina do escritório, via MCP stdio local (ver scripts/simulacao/pan-local-mcp).",
     }),
     def({
       id: "itau",

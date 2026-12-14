@@ -24,6 +24,14 @@ import { DaycovalAdapter } from "./portals/daycoval/adapter.ts";
 import { daycovalConfigFromEnv } from "./portals/daycoval/client.ts";
 import { CreditasAdapter } from "./portals/creditas/adapter.ts";
 import { creditasConfigFromEnv } from "./portals/creditas/client.ts";
+import { BANKS } from "./banks/registry.ts";
+
+/** Timeout por portal (ex.: BV precisa de mais tempo pro auth-server) — mesma fonte usada no MCP por banco. */
+const PORTAL_TIMEOUT_MS_BY_PORTAL: Record<string, number> = Object.fromEntries(
+  Object.values(BANKS)
+    .filter((b) => b.timeoutMs)
+    .map((b) => [b.id, b.timeoutMs as number]),
+);
 
 const ok = (data: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(data, null, 2) }] });
 const fail = (e: unknown) => ({ isError: true, content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }] });
@@ -68,7 +76,14 @@ export function buildOrchestrator(): {
   tryAdd("omni", () => new OmniAdapter(omniConfigFromEnv()));
   tryAdd("daycoval", () => new DaycovalAdapter(daycovalConfigFromEnv()));
   tryAdd("creditas", () => new CreditasAdapter(creditasConfigFromEnv()));
-  return { orch: new Orchestrator(adapters), indisponiveis, santander, bradesco, c6, bancoVW };
+  return {
+    orch: new Orchestrator(adapters, { portalTimeoutMsByPortal: PORTAL_TIMEOUT_MS_BY_PORTAL }),
+    indisponiveis,
+    santander,
+    bradesco,
+    c6,
+    bancoVW,
+  };
 }
 
 const digits = (s: string) => s.replace(/\D/g, "");
@@ -99,7 +114,7 @@ export function registerTools(server: McpServer, ctx = buildOrchestrator()) {
 
   server.tool(
     "simular_financiamento",
-    "Simula financiamento em paralelo em todos os portais configurados (C6, Bradesco, Santander, BancoVW, BV, Pan, Itaú, Omni, Daycoval, Creditas). Retorna aprovado/recusado, parcelas, taxas e sugestões. SOMENTE simulação; não cria proposta. Campos obrigatórios por portal: BancoVW → nome, email, anoFabricacao (≥2014), km; Daycoval → marcaTexto + modeloTexto (sem busca por placa, veículos ≥2020); Pan → telefone preenchido antes da placa; BV → reCAPTCHA via CapSolver; Omni → retorna recusado (acesso manual obrigatório).",
+    "Simula financiamento em paralelo em todos os portais configurados (C6, Bradesco, Santander, BancoVW, BV, Pan, Itaú, Omni, Daycoval, Creditas). Retorna aprovado/recusado, parcelas, taxas e sugestões. SOMENTE simulação; não cria proposta. Campos obrigatórios por portal: BancoVW → nome, email, anoFabricacao (≥2014), km; Daycoval → marcaTexto + modeloTexto (sem busca por placa, veículos ≥2020); Pan → telefone preenchido antes da placa, roda só na máquina do escritório (WAF bloqueia a VPS) via MCP stdio local; BV → reCAPTCHA via CapSolver; Omni → retorna recusado (acesso manual obrigatório).",
     {
       ...simShape,
       portais: z.array(z.string()).optional().describe("Limitar a estes portais (ex.: ['c6'])"),

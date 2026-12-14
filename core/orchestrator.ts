@@ -9,6 +9,8 @@ export const maskCpf = (cpf: string): string => (cpf.length === 11 ? `***.${cpf.
 
 export interface OrchestratorOptions {
   portalTimeoutMs?: number; // padrão 90 s (login + análise)
+  /** Timeout específico por portal (ex.: BV precisa de mais tempo); sobrepõe portalTimeoutMs para o id dado. */
+  portalTimeoutMsByPortal?: Record<string, number>;
   cacheTtlMs?: number; // padrão 6 h
   minIntervalMs?: number; // padrão 60 s por CPF+portal
 }
@@ -27,6 +29,7 @@ export class Orchestrator {
   private readonly lastReal = new Map<string, number>();
   private readonly inflight = new Map<string, Promise<PortalResultado>>();
   private readonly portalTimeoutMs: number;
+  private readonly portalTimeoutMsByPortal: Record<string, number>;
   private readonly cacheTtlMs: number;
   private readonly minIntervalMs: number;
 
@@ -35,6 +38,7 @@ export class Orchestrator {
     opts: OrchestratorOptions = {},
   ) {
     this.portalTimeoutMs = opts.portalTimeoutMs ?? 90_000;
+    this.portalTimeoutMsByPortal = opts.portalTimeoutMsByPortal ?? {};
     this.cacheTtlMs = opts.cacheTtlMs ?? 6 * 3600_000;
     this.minIntervalMs = opts.minIntervalMs ?? 60_000;
   }
@@ -73,11 +77,12 @@ export class Orchestrator {
     this.lastReal.set(rl, Date.now());
 
     const t0 = Date.now();
+    const timeoutMs = this.portalTimeoutMsByPortal[a.id] ?? this.portalTimeoutMs;
     const p = (async (): Promise<PortalResultado> => {
       let timer: NodeJS.Timeout | undefined;
       try {
         const timeout = new Promise<never>((_, rej) => {
-          timer = setTimeout(() => rej(new Error(`Tempo esgotado (${this.portalTimeoutMs / 1000}s) em ${a.id}.`)), this.portalTimeoutMs);
+          timer = setTimeout(() => rej(new Error(`Tempo esgotado (${timeoutMs / 1000}s) em ${a.id}.`)), timeoutMs);
         });
         const d = await Promise.race([a.simulate(req), timeout]);
         const res: PortalResultado = { portal: a.id, ...d, duracaoMs: Date.now() - t0 };
