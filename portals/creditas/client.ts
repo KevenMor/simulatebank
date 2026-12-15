@@ -223,6 +223,29 @@ export class CreditasClient {
       await page.keyboard.press("Tab");
       await page.waitForTimeout(8000);
 
+      // A consulta da placa nem sempre resolve o modelo (ex.: Gol 2012/2013 vem só com marca/anos):
+      // sem modelo o "Continuar" nunca libera. Escolhe a 1ª opção da lista e registra a escolha.
+      const modelo = page.locator('input[name="model"]').first();
+      if (await modelo.count()) {
+        const atual = (await modelo.inputValue().catch(() => "")).trim();
+        if (!atual) {
+          await modelo.click().catch(() => {});
+          await page.waitForTimeout(1000);
+          const opcoes = (await page.locator("[role=option]").allInnerTexts().catch(() => [] as string[]))
+            .map((t) => t.trim())
+            .filter(Boolean);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await page.waitForTimeout(800);
+          const escolhido = (await modelo.inputValue().catch(() => "")).trim();
+          warnings.push(
+            escolhido
+              ? `Creditas: modelo não veio da placa; selecionado "${escolhido}" (opções: ${opcoes.slice(0, 8).join(" | ") || "?"}).`
+              : `Creditas: modelo não veio da placa e não consegui selecionar (opções: ${opcoes.slice(0, 8).join(" | ") || "nenhuma"}).`,
+          );
+        }
+      }
+
       const ufNome = UF_NOME[(input.uf || "SP").toUpperCase()] ?? "São Paulo";
       const uf = page.locator('input[name="licensingState"]');
       await uf.click();
