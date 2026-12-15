@@ -242,9 +242,56 @@ export class CreditasClient {
       await page.locator("label[for=performsPaidActivityNo]").click({ force: true });
       await page.waitForTimeout(800);
       const cont = page.getByRole("button", { name: "Continuar" });
-      if (!(await cont.isEnabled().catch(() => false))) {
-        const body = await this.readState(page);
-        return { status: "resultado_desconhecido", motivo: "Creditas: tela do veículo não liberou o 'Continuar' (placa/UF/valor não aceitos).", prazos: [], warnings: [...warnings, body.slice(0, 400)], numeroProposta };
+      // A consulta da placa pode terminar depois de digitarmos UF/valor e limpar/revalidar os campos:
+      // espera o botão liberar e, se não liberar, reaplica o valor uma vez antes de desistir.
+      const esperaLiberar = async (ms: number) => {
+        const fim = Date.now() + ms;
+        while (Date.now() < fim) {
+          if (await cont.isEnabled().catch(() => false)) return true;
+          await page.waitForTimeout(500);
+        }
+        return false;
+      };
+      let liberou = await esperaLiberar(15000);
+      if (!liberou) {
+        warnings.push("Creditas: 'Continuar' não liberou em 15s; reaplicando UF/valor.");
+        const ufVal = await uf.inputValue().catch(() => "");
+        if (!ufVal.trim()) {
+          await uf.click();
+          await page.keyboard.type(ufNome, { delay: 60 });
+          await page.waitForTimeout(800);
+          await page.keyboard.press("ArrowDown");
+          await page.keyboard.press("Enter");
+          await page.waitForTimeout(600);
+        }
+        await preco.click();
+        await preco.fill("");
+        await page.keyboard.type(String(Math.round(input.preco)), { delay: 50 });
+        await page.keyboard.press("Tab");
+        await page.locator("label[for=performsPaidActivityNo]").click({ force: true }).catch(() => {});
+        liberou = await esperaLiberar(20000);
+      }
+      if (!liberou) {
+        const campos = await page
+          .$$eval("input", (els: any[]) =>
+            els
+              .filter((e) => e.type !== "hidden")
+              .map((e) => `${e.name || e.id || e.type}=${e.type === "radio" || e.type === "checkbox" ? (e.checked ? "on" : "off") : String(e.value).slice(0, 30)}${e.getAttribute("aria-invalid") === "true" ? "(inválido)" : ""}`)
+              .join("; "),
+          )
+          .catch(() => "");
+        const erros = await page
+          .$$eval("[role=alert], [class*=error], [class*=Error], [class*=helper]", (els: any[]) =>
+            els.map((e) => String(e.innerText || "").trim()).filter(Boolean).join(" | "),
+          )
+          .catch(() => "");
+        return {
+          status: "resultado_desconhecido",
+          motivo: `Creditas: tela do veículo não liberou o 'Continuar'. Campos: ${campos.slice(0, 500)}${erros ? ` Erros do portal: ${erros.slice(0, 300)}` : ""}`,
+          prazos: [],
+          warnings,
+          numeroProposta,
+        };
       }
       // O widget NPS (rating) pode cobrir o botão: clique direto no DOM, sem depender de hit-testing.
       await this.closeNps(page);
