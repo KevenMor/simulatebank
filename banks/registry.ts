@@ -93,6 +93,7 @@ export const BANKS: Record<string, BankDef> = Object.fromEntries(
       title: "Bradesco",
       port: 8792,
       make: () => new BradescoAdapter(bradescoConfigFromEnv()),
+      timeoutMs: 240_000, // login com reCAPTCHA resolvido via CapSolver passa dos 90 s padrão
       notes: "reCAPTCHA exige IP local: rodar na máquina do escritório.",
       extras: (server, bradesco, run) =>
         server.tool(
@@ -164,6 +165,7 @@ export const BANKS: Record<string, BankDef> = Object.fromEntries(
       title: "Omni",
       port: 8798,
       make: () => new OmniAdapter(omniConfigFromEnv()),
+      timeoutMs: 240_000, // simulação completa leva ~2 min (já era ajustado só no Mac do escritório)
       notes: "Simulação completa via Playwright (CPF, celular, placa, valor, retorno máximo). O passo Celular dispara WhatsApp ao cliente — autorizado permanentemente. Cada execução cria uma proposta em status 'Simulação' no painel.",
     }),
     def({

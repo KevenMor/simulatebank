@@ -152,11 +152,24 @@ async function bvSimulateViaCdp(input: SimulateBody): Promise<unknown> {
 
     const placaInput = page.locator('input[formcontrolname="licensePlate"]');
     await placaInput.waitFor({ state: "visible", timeout: 15_000 });
-    for (let i = 0; i < 60; i++) {
-      if (!(await placaInput.isDisabled())) break;
-      await page.waitForTimeout(500);
+    const esperaPlaca = async (tentativas: number) => {
+      for (let i = 0; i < tentativas; i++) {
+        if (!(await placaInput.isDisabled())) return true;
+        await page.waitForTimeout(500);
+      }
+      return !(await placaInput.isDisabled());
+    };
+    let placaLiberada = await esperaPlaca(60);
+    if (!placaLiberada) {
+      // Backend do BV às vezes não responde ao primeiro blur do CPF: redigita uma vez e espera mais.
+      console.log("[bv] placa não habilitou em 30 s; redigitando o CPF");
+      await cpfInput.click({ clickCount: 3, timeout: 15_000 });
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type(cpf, { delay: 60 });
+      await page.keyboard.press("Tab");
+      placaLiberada = await esperaPlaca(120);
     }
-    if (await placaInput.isDisabled()) throw new Error("Campo de placa não habilitou após CPF — CPF inválido ou sessão instável");
+    if (!placaLiberada) throw new Error("Campo de placa não habilitou após CPF — CPF inválido ou sessão instável");
     // backend ainda está processando CPF (preenche UF/Km automaticamente) quando o campo habilita
     await page.waitForTimeout(3000);
 
