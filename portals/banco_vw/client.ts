@@ -488,7 +488,17 @@ export class VWClient {
       } catch (e) {
         warnings.push(`Falha ao buscar placa ${input.placa}: ${(e as Error).message}. Prosseguindo sem Molicar.`);
       }
-      molicar = molicar || (veicData.Molicar ?? veicData.codigoMolicar ?? veicData.ListaCodigoMolicar?.[0] ?? "");
+      // `Molicar` pode vir composto ("0160-4/0161-0") quando a placa tem mais de uma versão (ex.: F-150 Lightning
+      // Básico/Blindado) — a tabela rejeita o composto (HTTP 400 "Informe corretamente os valores dos campos").
+      const codigos: string[] = Array.isArray(veicData.ListaCodigoMolicar) && veicData.ListaCodigoMolicar.length
+        ? veicData.ListaCodigoMolicar
+        : String(veicData.Molicar ?? veicData.codigoMolicar ?? "").split("/").map((x) => x.trim()).filter(Boolean);
+      if (codigos.length > 1) {
+        warnings.push(
+          `Placa com ${codigos.length} versões Molicar (${(veicData.ListaDescricaoMolicar ?? codigos).join(" | ")}); usando a primeira (${codigos[0]}).`,
+        );
+      }
+      molicar = molicar || (codigos[0] ?? "");
       codigoMarca = codigoMarca || (veicData.Marca ?? veicData.CodigoMarca ?? veicData.codigoMarca ?? 0);
       codigoModelo = codigoModelo || (veicData.Modelo ?? veicData.CodigoModelo ?? veicData.codigoModelo ?? 0);
       nomeVeiculo = nomeVeiculo || (veicData.ListaDescricaoMolicar?.[0] ?? veicData.NomeVeiculo ?? veicData.nomeModelo ?? input.placa);
