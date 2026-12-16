@@ -6,6 +6,8 @@
  * Segurança: credenciais, client_secret e chave do CapSolver vêm de variáveis de ambiente; nada é logado.
  * Todas as chamadas passam por uma lista de caminhos permitidos (ALLOWED).
  */
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -158,8 +160,38 @@ function isoBirth(br: string): string {
 const cap = (s?: string): string => (s ? s.charAt(0).toUpperCase() + s.slice(1).toLowerCase() : "");
 
 /** Resolve reCAPTCHA v3 via browser Playwright (token gerado com o IP local — passa validação server-side do Bradesco). */
+async function ensureChromeCdp(cdpUrl: string, port: number): Promise<void> {
+  try {
+    const r = await fetch(`${cdpUrl}/json/version`, { signal: AbortSignal.timeout(3000) });
+    if (r.ok) return;
+  } catch {
+    /* abrir Chrome */
+  }
+  const script = join(dirname(fileURLToPath(import.meta.url)), "../../scripts/chrome_cdp.sh");
+  await new Promise<void>((resolve, reject) => {
+    const child = spawn("bash", [script, String(port), "chrome-bradesco"], { stdio: "ignore" });
+    child.on("error", reject);
+    child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error(`chrome_cdp.sh exit ${code}`))));
+  });
+}
+
+/** Sessão do browser: Chrome real via CDP (padrão; BRADESCO_USE_CHROME=0 desliga) com fallback para o Chromium do Playwright. */
+async function openCaptchaSession(proxy?: string) {
+  if (process.env.BRADESCO_USE_CHROME !== "0") {
+    const port = Number(process.env.BRADESCO_CDP_PORT ?? 9223);
+    const cdpUrl = process.env.BRADESCO_CDP_URL ?? `http://127.0.0.1:${port}`;
+    try {
+      await ensureChromeCdp(cdpUrl, port);
+      return { sess: await launchSession({ cdpUrl, timeoutMs: 60_000 }), real: true };
+    } catch (e) {
+      console.error(`[bradesco] Chrome real indisponível (${(e as Error).message}); usando Chromium headless`);
+    }
+  }
+  return { sess: await launchSession({ headless: true, proxy }), real: false };
+}
+
 async function solveRecaptchaV3Browser(proxy?: string): Promise<{ token: string; userAgent: string }> {
-  const sess = await launchSession({ headless: true, proxy });
+  const { sess, real } = await openCaptchaSession(proxy);
   try {
     const page = sess.page;
     let reloadToken = "";
@@ -186,7 +218,9 @@ async function solveRecaptchaV3Browser(proxy?: string): Promise<{ token: string;
     }, CAPTCHA_SITEKEY);
     const finalToken = token || reloadToken;
     if (!finalToken) throw new BradescoError("Não foi possível obter token reCAPTCHA via browser");
-    return { token: finalToken, userAgent: UA };
+    // Com Chrome real o UA precisa ser o do próprio navegador (o token é atrelado a ele).
+    const userAgent = real ? await page.evaluate(() => navigator.userAgent) : UA;
+    return { token: finalToken, userAgent };
   } finally {
     await sess.close();
   }

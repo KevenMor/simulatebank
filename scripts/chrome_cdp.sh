@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Abre um Chrome REAL com porta de depuração para o MCP do Itaú (o antifraude Charon trava o CPF no Chromium do Playwright).
 # Perfil dedicado (obrigatório p/ --remote-debugging-port): ~/.config/simulador_mcp/chrome-cdp-profile
-# Uso: scripts/chrome_cdp.sh [porta]   e depois exporte ITAU_CDP_URL=http://127.0.0.1:<porta> (padrão 9222)
+# Uso: scripts/chrome_cdp.sh [porta] [perfil]   e depois exporte ITAU_CDP_URL=http://127.0.0.1:<porta> (padrão 9222)
 set -euo pipefail
 PORT="${1:-9222}"
-PROFILE="$HOME/.config/simulador_mcp/chrome-cdp-profile"
+PROFILE="$HOME/.config/simulador_mcp/${2:-chrome-cdp-profile}"  # 2º arg opcional: nome do perfil (ex.: chrome-bradesco)
 mkdir -p "$PROFILE"
 if curl -fsS "http://127.0.0.1:$PORT/json/version" >/dev/null 2>&1; then
   echo "Chrome CDP já está de pé em :$PORT"; exit 0
