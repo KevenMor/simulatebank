@@ -434,7 +434,13 @@ export class SantanderClient {
     await this.ensureSession();
     const store = this.store!;
     const plate = i.plate.toUpperCase();
-    const lookup = await this.call(`/auto-simulation/vehicle/plate-code/${plate}`, { method: "GET" });
+    const lookup = await this.call(`/auto-simulation/vehicle/plate-code/${plate}`, { method: "GET" }).catch((e) => {
+      // Placa fora da base do Santander (ex.: elétrico importado) → HTTP 500 "Index 0 out of bounds for length 0".
+      if (/HTTP 500/.test(String(e?.message)) && /Index 0 out of bounds/.test(String(e?.message))) {
+        throw new SantanderError(`Santander não encontrou o veículo da placa ${plate} na base do banco (veículo não cadastrado).`, 500);
+      }
+      throw e;
+    });
     const cands: Json[] = lookup.vehicles ?? [];
     const v = cands.find((x) => Number(x.fuelYear) === i.modelYear) ?? cands[0];
     if (!v) throw new SantanderError(`Santander não encontrou o veículo da placa ${plate}.`);
