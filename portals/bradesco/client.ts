@@ -181,8 +181,21 @@ async function openCaptchaSession(proxy?: string) {
     const port = Number(process.env.BRADESCO_CDP_PORT ?? 9223);
     const cdpUrl = process.env.BRADESCO_CDP_URL ?? `http://127.0.0.1:${port}`;
     try {
-      await ensureChromeCdp(cdpUrl, port);
-      return { sess: await launchSession({ cdpUrl, timeoutMs: 60_000 }), real: true };
+      try {
+        await ensureChromeCdp(cdpUrl, port);
+        return { sess: await launchSession({ cdpUrl, timeoutMs: 60_000 }), real: true };
+      } catch (first) {
+        // Chrome da porta travado/zumbi: derruba só o desta porta (perfil chrome-bradesco) e sobe de novo, uma vez.
+        console.error(`[bradesco] Chrome real falhou (${(first as Error).message}); reiniciando a instância da porta ${port}`);
+        await new Promise<void>((resolve) => {
+          const k = spawn("pkill", ["-f", `remote-debugging-port=${port}`], { stdio: "ignore" });
+          k.on("exit", () => resolve());
+          k.on("error", () => resolve());
+        });
+        await sleep(2000);
+        await ensureChromeCdp(cdpUrl, port);
+        return { sess: await launchSession({ cdpUrl, timeoutMs: 60_000 }), real: true };
+      }
     } catch (e) {
       console.error(`[bradesco] Chrome real indisponível (${(e as Error).message}); usando Chromium headless`);
     }
