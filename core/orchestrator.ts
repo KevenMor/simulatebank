@@ -85,7 +85,8 @@ export class Orchestrator {
           timer = setTimeout(() => rej(new Error(`Tempo esgotado (${timeoutMs / 1000}s) em ${a.id}.`)), timeoutMs);
         });
         const d = await Promise.race([a.simulate(req), timeout]);
-        const res: PortalResultado = { portal: a.id, ...d, duracaoMs: Date.now() - t0 };
+        let res: PortalResultado = { portal: a.id, ...d, duracaoMs: Date.now() - t0 };
+        res = validarCoerencia(res, req);
         if (res.status !== "erro") this.cache.set(k, { at: Date.now(), res });
         return res;
       } catch (e) {
@@ -117,4 +118,25 @@ export class Orchestrator {
       portais,
     };
   }
+}
+
+/**
+ * Trava de consistência: oferta cujo financiado passa muito de (preço − entrada pedida) não é deste pedido
+ * (o portal simulou outro veículo/valor, ex.: Pan com FIPE errada). O teto de 25% cobre IOF, tarifas e seguro;
+ * entrada elevada pelo banco só reduz o financiado, então não dispara. Vira "resultado_desconhecido", nunca oferta.
+ */
+function validarCoerencia(res: PortalResultado, req: SimulacaoRequest): PortalResultado {
+  if (res.status !== "simulado" || res.valorFinanciado == null) return res;
+  const esperado = req.preco - req.entrada;
+  if (!(esperado > 0) || res.valorFinanciado <= esperado * 1.25) return res;
+  return {
+    ...res,
+    status: "resultado_desconhecido",
+    motivo:
+      `${res.portal}: simulação descartada por inconsistência — financiou R$ ${res.valorFinanciado.toFixed(2)} ` +
+      `para um pedido de R$ ${esperado.toFixed(2)} (preço R$ ${req.preco.toFixed(2)} − entrada R$ ${req.entrada.toFixed(2)}). ` +
+      `O portal provavelmente simulou outro veículo/valor. Original: ${res.motivo}`,
+    detalhes: { ...res.detalhes, descartadoPorInconsistencia: true },
+    prazos: undefined,
+  };
 }
