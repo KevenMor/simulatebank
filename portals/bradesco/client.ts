@@ -13,6 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { HttpSession, UA, WafBlockedError, looksLikeWaf, plainFetch } from "../../core/http.ts";
 import { launchSession } from "../../core/playwright_helper.ts";
+import { humanBrowse } from "../../core/human.ts";
 import { BradescoCipher, CipherError, type RequestContext } from "./cipher.ts";
 
 type Json = Record<string, any>;
@@ -216,7 +217,8 @@ async function solveRecaptchaV3Browser(proxy?: string): Promise<{ token: string;
       }
     });
     await page.goto(LOGIN_PAGE, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.waitForTimeout(3000);
+    // Comportamento humano antes do token: reCAPTCHA v3 pontua mouse/rolagem/tempo na página.
+    await humanBrowse(page, 3500 + Math.random() * 3000);
     // Executar grecaptcha.execute no browser
     const token = await page.evaluate(async (key) => {
       const w = window as any;
@@ -320,7 +322,7 @@ export class BradescoClient {
           ok = r === "ok";
           if (!ok) via = "refresh-falhou";
         }
-        if (!ok) await this.login();
+        if (!ok) await this.loginComRetentativas();
         else via = "refresh";
         this.lastVia = via;
         await this.validateLogin();
@@ -426,6 +428,23 @@ export class BradescoClient {
       }
       return "transient";
     }
+  }
+
+  /** Autônomo: nunca desiste na 1ª. Até 4 logins completos (Chrome humanizado → CapSolver), com espera crescente. */
+  private async loginComRetentativas(): Promise<void> {
+    const max = Number(process.env.BRADESCO_LOGIN_TENTATIVAS ?? 4);
+    let last: unknown;
+    for (let i = 1; i <= max; i++) {
+      try {
+        await this.login();
+        return;
+      } catch (e) {
+        last = e;
+        console.error(`[bradesco] login ${i}/${max} falhou: ${(e as Error).message}`);
+        if (i < max) await sleep(Math.round((8_000 * i + Math.random() * 6_000)));
+      }
+    }
+    throw new BradescoError(`Login no Bradesco falhou após ${max} tentativas humanizadas: ${(last as Error)?.message ?? last}`);
   }
 
   private async login(): Promise<void> {
